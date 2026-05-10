@@ -1,0 +1,251 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Auth Models ─────────────────────────────────────
+
+model User {
+  id            String    @id @default(cuid())
+  name          String
+  email         String    @unique
+  password      String
+  image         String?
+  emailVerified DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts Account[]
+  sessions Session[]
+  trips    Trip[]
+  notes    Note[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ─── Core Models ─────────────────────────────────────
+
+model Trip {
+  id          String     @id @default(cuid())
+  userId      String
+  name        String
+  description String?
+  coverImage  String?
+  startDate   DateTime
+  endDate     DateTime
+  budget      Float      @default(0)
+  currency    String     @default("INR")
+  status      TripStatus @default(PLANNING)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stops        TripStop[]
+  budgetItems  BudgetItem[]
+  packingItems PackingItem[]
+  notes        Note[]
+  sharedTrip   SharedTrip?
+
+  @@index([userId])
+  @@index([status])
+}
+
+enum TripStatus {
+  PLANNING
+  UPCOMING
+  ONGOING
+  COMPLETED
+  CANCELLED
+}
+
+model City {
+  id          String  @id @default(cuid())
+  name        String
+  country     String
+  countryCode String
+  latitude    Float?
+  longitude   Float?
+  costIndex   Int     @default(3)
+  popularity  Int     @default(3)
+  imageUrl    String?
+  timezone    String?
+
+  stops      TripStop[]
+  activities Activity[]
+
+  @@unique([name, country])
+  @@index([name])
+}
+
+model TripStop {
+  id        String    @id @default(cuid())
+  tripId    String
+  cityId    String
+  order     Int
+  startDate DateTime?
+  endDate   DateTime?
+  notes     String?
+  createdAt DateTime  @default(now())
+
+  trip           Trip           @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  city           City           @relation(fields: [cityId], references: [id])
+  tripActivities TripActivity[]
+
+  @@index([tripId])
+  @@index([cityId])
+}
+
+model Activity {
+  id           String           @id @default(cuid())
+  name         String
+  description  String?
+  category     ActivityCategory
+  costEstimate Float            @default(0)
+  duration     Int              @default(60)
+  imageUrl     String?
+  cityId       String?
+
+  city           City?          @relation(fields: [cityId], references: [id])
+  tripActivities TripActivity[]
+
+  @@index([cityId])
+  @@index([category])
+}
+
+enum ActivityCategory {
+  SIGHTSEEING
+  FOOD
+  ADVENTURE
+  SHOPPING
+  CULTURE
+  NIGHTLIFE
+  RELAXATION
+  TRANSPORT
+  ACCOMMODATION
+  OTHER
+}
+
+model TripActivity {
+  id         String   @id @default(cuid())
+  tripStopId String
+  activityId String
+  date       DateTime?
+  startTime  String?
+  endTime    String?
+  cost       Float    @default(0)
+  notes      String?
+  completed  Boolean  @default(false)
+  order      Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  tripStop TripStop @relation(fields: [tripStopId], references: [id], onDelete: Cascade)
+  activity Activity @relation(fields: [activityId], references: [id])
+
+  @@index([tripStopId])
+  @@index([date])
+}
+
+model BudgetItem {
+  id       String         @id @default(cuid())
+  tripId   String
+  category BudgetCategory
+  label    String
+  amount   Float
+  date     DateTime?
+  notes    String?
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+
+  @@index([tripId])
+  @@index([category])
+}
+
+enum BudgetCategory {
+  TRANSPORT
+  ACCOMMODATION
+  MEALS
+  ACTIVITIES
+  SHOPPING
+  MISCELLANEOUS
+}
+
+model PackingItem {
+  id       String          @id @default(cuid())
+  tripId   String
+  name     String
+  category PackingCategory
+  packed   Boolean         @default(false)
+  quantity Int             @default(1)
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+
+  @@index([tripId])
+}
+
+enum PackingCategory {
+  CLOTHING
+  TOILETRIES
+  ELECTRONICS
+  DOCUMENTS
+  MEDICINES
+  ACCESSORIES
+  MISCELLANEOUS
+}
+
+model Note {
+  id        String   @id @default(cuid())
+  tripId    String
+  userId    String
+  title     String?
+  content   String
+  day       Int?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tripId])
+}
+
+model SharedTrip {
+  id        String   @id @default(cuid())
+  tripId    String   @unique
+  shareSlug String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+
+  @@index([shareSlug])
+}
